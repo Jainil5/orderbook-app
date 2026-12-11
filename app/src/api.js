@@ -38,3 +38,14 @@ export const timeOf = (value) =>
   new Date(String(value).replace(' ', 'T')).toLocaleTimeString('en-IN', {
     hour: '2-digit', minute: '2-digit',
   });
+
+/** How long something has been running, as elapsed time rather than a clock:
+ *  45m, 3h 20m, 2d 4h. Queue ages are compared by eye, not summed. */
+export const since = (minutes) => {
+  const total = Math.max(0, Math.round(Number(minutes ?? 0)));
+  if (total < 60) return `${total}m`;
+  const hours = Math.floor(total / 60);
+  if (hours < 24) return `${hours}h ${total % 60}m`;
+  const days = Math.floor(hours / 24);
+  return `${days}d ${hours % 24}h`;
+};

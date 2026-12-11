@@ -3,6 +3,7 @@ import { Link, NavLink, Navigate, Route, Routes, useLocation } from 'react-route
 import { motion, useReducedMotion } from 'motion/react';
 import {
   ChartLine,
+  FlaskConical,
   LayoutDashboard,
   Package,
   ReceiptText,
@@ -24,6 +25,7 @@ import OrderDetail from './pages/OrderDetail.jsx';
 import Customers from './pages/Customers.jsx';
 import Insights from './pages/Insights.jsx';
 import Intelligence from './pages/Intelligence.jsx';
+import Workbench from './pages/Workbench.jsx';
 
 const LINKS = [
   { to: '/', label: 'Dashboard', short: 'Home', icon: LayoutDashboard, end: true },
@@ -31,8 +33,9 @@ const LINKS = [
   { to: '/orders', label: 'Orders', short: 'Orders', icon: ReceiptText },
   { to: '/products', label: 'Products', short: 'Catalog', icon: Package },
   { to: '/customers', label: 'Customers', short: 'People', icon: Users },
-  { to: '/insights', label: 'Insights', short: 'Trends', icon: ChartLine },
+  { to: '/insights', label: 'Analytics', short: 'Analytics', icon: ChartLine },
   { to: '/intelligence', label: 'Intelligence', short: 'Ask', icon: Sparkles },
+  { to: '/workbench', label: 'Workbench', short: 'Lab', icon: FlaskConical },
 ];
 
 function NavItem({ link, position }) {
@@ -118,7 +121,7 @@ export default function App() {
         </div>
       </aside>
 
-      <nav className="ob-shell fixed inset-x-0 bottom-0 z-30 grid grid-cols-7 border-t border-line px-1 py-1 lg:hidden">
+      <nav className="ob-shell fixed inset-x-0 bottom-0 z-30 grid grid-cols-8 border-t border-line px-1 py-1 lg:hidden">
         {LINKS.map((l) => <NavItem key={l.to} link={l} position="tab" />)}
       </nav>
 
@@ -142,12 +145,12 @@ export default function App() {
           {settings === false ? (
             <Alert
               tone="offline"
-              title="API unreachable on port 8000"
+              title="API unreachable on port 8020"
               className="mb-4"
             >
               Start it with{' '}
               <code className="rounded-md bg-line/60 px-1.5 py-0.5 font-mono text-[0.78em]">
-                python3 -m uvicorn backend.main:app --port 8000
+                python3 -m uvicorn backend.main:app --port 8020
               </code>{' '}
               from the project root.
             </Alert>
@@ -163,6 +166,7 @@ export default function App() {
               <Route path="/customers" element={<Customers />} />
               <Route path="/insights" element={<Insights />} />
               <Route path="/intelligence" element={<Intelligence />} />
+              <Route path="/workbench" element={<Workbench />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </div>

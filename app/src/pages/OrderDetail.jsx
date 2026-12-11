@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { motion, useReducedMotion } from 'motion/react';
 import { ArrowLeft, Check, Clock, Wallet } from 'lucide-react';
@@ -76,13 +76,12 @@ export default function OrderDetail() {
   const { data: order, error, loading, setData } = useApi(`/orders/${id}`);
   const meta = useApi('/settings');
   const [payment, setPayment] = useState('');
-  const [method, setMethod] = useState('');
+  // Empty means "not touched yet", so the field shows the method the order was
+  // actually paid with instead of resetting it to the first option on save.
+  const [methodPick, setMethodPick] = useState('');
+  const method = methodPick || order?.payment_method || 'cash';
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(null);
-
-  useEffect(() => {
-    if (meta.data && !method) setMethod(meta.data.payment_methods?.[0] ?? 'cash');
-  }, [meta.data, method]);
 
   const patch = async (body) => {
     setBusy(true);
@@ -115,7 +114,7 @@ export default function OrderDetail() {
       <PageHeader
         eyebrow={
           <Link
-            to="/orders"
+            to="/orders?status=All"
             className="inline-flex items-center gap-1.5 text-[0.78rem] font-semibold uppercase tracking-[0.1em] text-muted transition-colors hover:text-leaf"
           >
             <ArrowLeft className="size-3.5" aria-hidden />
@@ -243,7 +242,7 @@ export default function OrderDetail() {
                 />
               </Field>
               <Field label="Method" htmlFor="payment_method">
-                <Select id="payment_method" name="payment_method" value={method} onChange={(e) => setMethod(e.target.value)}>
+                <Select id="payment_method" name="payment_method" value={method} onChange={(e) => setMethodPick(e.target.value)}>
                   {(meta.data?.payment_methods ?? ['cash']).map((m) => <option key={m}>{m}</option>)}
                 </Select>
               </Field>

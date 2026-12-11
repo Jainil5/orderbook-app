@@ -1,12 +1,3 @@
-"""POST /api/intelligence/agent.
-
-The query planner and the analyst model are mocked; the pandas BI stage and the
-CSV store are real, so the payload the agent answers from is genuinely computed.
-
-The fakes are installed with monkeypatch rather than patch.object: `llm` is a
-lazy proxy that builds its provider client on first attribute access, and mock's
-introspection would trip it.
-"""
 from datetime import date, timedelta
 from types import SimpleNamespace
 
@@ -14,8 +5,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend import db
-from backend.services.main import app
-from backend.services.analyst_agent import analyst_agent
+from backend.main import app
+from backend.agents.analyst_agent import analyst_agent
 
 
 class FakeLLM:
@@ -23,23 +14,18 @@ class FakeLLM:
         self.content = content
         self.error = error
         self.prompts = []
+        self.options = []
 
-    def invoke(self, messages):
+    def invoke(self, messages, **options):
         self.prompts.append(messages)
+        self.options.append(options)
         if self.error:
             raise self.error
         return SimpleNamespace(content=self.content)
 
 
 @pytest.fixture
-def store(tmp_path, monkeypatch):
-    monkeypatch.setattr(db, "DATA_DIR", tmp_path / "data")
-    db.init_db()
-    return db
-
-
-@pytest.fixture
-def client(store):
+def client(raw_store):
     """A client over an empty temp store holding one delivered order."""
     with TestClient(app) as c:
         product = c.post("/api/products", json={"name": "Espresso", "price": 90}).json()
@@ -93,11 +79,19 @@ def test_agent_answers_from_computed_bi(client, monkeypatch):
     assert body["answer"] == "Revenue held steady."
     assert body["query_plan"]["intent"] == "sales_overview"
     assert body["bi_json"]["status"] == "ok"
+    assert isinstance(body["timings"]["total_ms"], int)
     summary = body["bi_json"]["current_period"]["sales_analytics"]["summary"]
     assert summary["orders"] == 1
     assert summary["net_sales"] == 180.0
     # The analyst model is shown the computed figures, not just the question.
     assert "180" in str(llm.prompts)
+    # ...and it is told what money those figures are in. Shown bare numbers, the
+    # analyst wrote an INR cafe's revenue with a $ sign.
+    assert body["bi_json"]["currency_symbol"] == "₹"
+    assert "currency_symbol" in str(llm.prompts)
+    # Narration pays no thinking tax: the trace is billed against the completion
+    # budget the answer needs, so a large BI payload would come back empty.
+    assert llm.options == [{"thinking_mode": False}]
 
 
 def test_agent_only_counts_qualifying_orders(client, monkeypatch):

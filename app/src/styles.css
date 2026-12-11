@@ -559,6 +559,15 @@
   .ob-stagger > *:nth-child(5) { animation-delay: 0.22s; }
   .ob-stagger > *:nth-child(6) { animation-delay: 0.27s; }
   .ob-stagger > *:nth-child(n + 7) { animation-delay: 0.32s; }
+
+  .ob-pill {
+    animation: ob-pill-in 0.18s var(--ease-out-expo) backwards;
+  }
+}
+
+@keyframes ob-pill-in {
+  from { opacity: 0; transform: scale(0.92); }
+  to { opacity: 1; transform: none; }
 }
 
 @keyframes ob-glare-sweep {
@@ -634,6 +643,7 @@
 
   .ob-page-enter,
   .ob-stagger > *,
+  .ob-pill,
   .ob-skeleton,
   .ob-mark,
   .ob-grow-bar,

@@ -7,5 +7,6 @@ langchain-openai
 langchain-nvidia-ai-endpoints
 pandas
 numpy
+supabase
 pytest
 httpx

@@ -1,12 +1,8 @@
-import { useId } from 'react';
-import { motion, useReducedMotion } from 'motion/react';
 import { cn } from '../../lib/cn.js';
 
-/** Pill group with a spring-driven indicator that slides between choices. */
+/** Pill group. The active choice gets a filled pill that fades in — it is
+ *  positioned by CSS inset, so it can never land off its button. */
 export function SegmentedControl({ value, onChange, options, label, className }) {
-  const reduceMotion = useReducedMotion();
-  const group = useId();
-
   return (
     <div
       role="radiogroup"
@@ -30,14 +26,12 @@ export function SegmentedControl({ value, onChange, options, label, className })
               selected ? 'text-leaf-ink' : 'text-muted hover:text-ink',
             )}
           >
-            {selected && (
-              <motion.span
-                layoutId={`ob-segment-${group}`}
-                transition={reduceMotion ? { duration: 0 } : { type: 'spring', stiffness: 520, damping: 40 }}
-                className="absolute inset-0 rounded-full bg-leaf shadow-[0_8px_20px_-8px_rgba(95,214,138,0.65)]"
+            {selected ? (
+              <span
+                className="ob-pill absolute inset-0 rounded-full bg-leaf shadow-[0_8px_20px_-8px_rgba(95,214,138,0.65)]"
                 aria-hidden
               />
-            )}
+            ) : null}
             <span className="relative">{option.label}</span>
           </button>
         );

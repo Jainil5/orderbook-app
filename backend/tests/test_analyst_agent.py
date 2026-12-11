@@ -6,8 +6,8 @@ import pytest
 import sys
 from pathlib import Path
 
-# Ensure backend/services/analyst_agent is importable
-agent_dir = str(Path(__file__).resolve().parent.parent / "services" / "analyst_agent")
+# Ensure backend/agents/analyst_agent is importable
+agent_dir = str(Path(__file__).resolve().parent.parent / "agents" / "analyst_agent")
 if agent_dir not in sys.path:
     sys.path.insert(0, agent_dir)
 
@@ -186,6 +186,19 @@ class TestGenerateBusinessAnswer:
                 bi_json={"status": "ok"},
             )
         assert answer == "Sales are up 20% week-over-week."
+        # Every figure is already in bi_json, so this call only words them. Its
+        # payload is the largest in the app, which makes it the most exposed to a
+        # thinking trace eating the completion budget and returning nothing.
+        assert mock_llm.invoke.call_args.kwargs == {"thinking_mode": False}
+
+    def test_the_query_planner_keeps_its_reasoning(self):
+        """thinking_mode=False belongs on calls that re-state numbers they were
+        handed. Picking the intent, the metrics and the date window is genuine
+        reasoning, so the planner must not inherit the narration setting."""
+        import inspect
+
+        import query_analyzer
+        assert "NARRATE_KWARGS" not in inspect.getsource(query_analyzer)
 
     def test_generate_answer_empty_raises(self):
         mock_response = MagicMock()

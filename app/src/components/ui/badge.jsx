@@ -57,3 +57,15 @@ export function StatusBadge({ status, className }) {
     </Badge>
   );
 }
+
+/** How far an order has run past the allowance for the stage it is in. */
+const RISK_TONES = { watch: 'gold', late: 'warning', critical: 'danger' };
+
+export function RiskBadge({ level, className }) {
+  if (!level) return null;
+  return (
+    <Badge tone={RISK_TONES[level] ?? 'neutral'} dot className={className}>
+      {level}
+    </Badge>
+  );
+}

@@ -1,22 +1,28 @@
 import { Link } from 'react-router-dom';
 import { AlertTriangle, ArrowUpRight, ReceiptText } from 'lucide-react';
-import { money } from '../api.js';
+import { day, money } from '../api.js';
 import { useApi } from '../useApi.js';
 import { Page, PageHeader } from '../components/ui/page.jsx';
 import { StatCard } from '../components/ui/stat-card.jsx';
 import { BentoCard, BentoGrid } from '../components/ui/bento.jsx';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card.jsx';
 import { ButtonLink } from '../components/ui/button.jsx';
-import { StatusBadge } from '../components/ui/badge.jsx';
+import { Badge, RiskBadge, StatusBadge } from '../components/ui/badge.jsx';
 import { Table, TBody, TD, TH, THead, TR, TableScroll } from '../components/ui/table.jsx';
 import { SkeletonRows, SkeletonStats } from '../components/ui/skeleton.jsx';
 import { Alert } from '../components/ui/alert.jsx';
 import { EmptyState } from '../components/ui/empty-state.jsx';
+import { Bars } from '../components/charts/bars.jsx';
 import { Trend, TrendFooter } from '../components/charts/trend.jsx';
+
+/* How much of the week the projection has actually seen. */
+const CONFIDENCE = { high: 'success', medium: 'gold', low: 'warning', insufficient: 'neutral' };
 
 export default function Dashboard() {
   const { data, error } = useApi('/dashboard');
   const range = useApi('/insights?days=14');
+  const ahead = useApi('/forecasts?days=7');
+  const queue = useApi('/orders/risk');
 
   if (error) {
     return (
@@ -30,10 +36,10 @@ export default function Dashboard() {
     <PageHeader
       eyebrow={new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}
       title="Today"
-      subtitle="Live figures from the orders on this machine. Nothing here is a forecast."
+      subtitle="Live figures from the orders on this machine. The only projection is the Ahead card at the bottom."
       actions={
         <>
-          <ButtonLink to="/insights" variant="secondary">Trends</ButtonLink>
+          <ButtonLink to="/insights" variant="secondary">Analytics</ButtonLink>
           <ButtonLink to="/pos">
             <ArrowUpRight className="size-4" aria-hidden />
             Take an order
@@ -55,6 +61,10 @@ export default function Dashboard() {
 
   const t = data.today;
   const spark = (range.data?.daily ?? []).map((d) => d.revenue);
+  const gradeById = Object.fromEntries((queue.data?.orders ?? []).map((r) => [r.id, r]));
+  const flagged = queue.data?.flagged ?? 0;
+  const future = ahead.data?.forecast;
+  const unusual = ahead.data?.anomalies;
 
   return (
     <Page>
@@ -139,12 +149,13 @@ export default function Dashboard() {
         <BentoCard span={7} className="overflow-hidden p-0">
           <CardHeader>
             <div>
-              <CardTitle>Open orders</CardTitle>
+              <CardTitle>In the pipeline</CardTitle>
               <p className="mt-1 text-[0.8rem] text-muted">
-                {data.open_orders.length} still in the pipeline
+                {data.open_orders.length} orders not delivered yet
+                {flagged ? ` · ${flagged} past their allowance` : ''}
               </p>
             </div>
-            <ButtonLink to="/orders" variant="ghost" size="sm">All orders</ButtonLink>
+            <ButtonLink to="/orders?status=All" variant="ghost" size="sm">All orders</ButtonLink>
           </CardHeader>
           {data.open_orders.length === 0 ? (
             <CardContent>
@@ -156,7 +167,7 @@ export default function Dashboard() {
             </CardContent>
           ) : (
             <TableScroll maxHeight="360px">
-              <Table minWidth={430}>
+              <Table minWidth={470}>
                 <THead>
                   <TR>
                     <TH>Order</TH>
@@ -180,7 +191,12 @@ export default function Dashboard() {
                         </TD>
                         <TD num>{money(o.total)}</TD>
                         <TD num className={due > 0 ? 'text-rouge' : 'text-muted'}>{money(due)}</TD>
-                        <TD><StatusBadge status={o.status} /></TD>
+                        <TD>
+                          <div className="flex items-center gap-2">
+                            <StatusBadge status={o.status} />
+                            <RiskBadge level={gradeById[o.id]?.level} />
+                          </div>
+                        </TD>
                       </TR>
                     );
                   })}
@@ -220,10 +236,100 @@ export default function Dashboard() {
             )}
           </CardContent>
           <div className="border-t border-line px-5 py-3.5">
-            <ButtonLink to="/insights" variant="secondary" size="sm">Open insights</ButtonLink>
+            <ButtonLink to="/insights" variant="secondary" size="sm">Open analytics</ButtonLink>
           </div>
         </BentoCard>
       </BentoGrid>
+
+      {future && unusual ? (
+        <BentoGrid>
+          <BentoCard span={7} className="p-0">
+            <CardHeader>
+              <div>
+                <CardTitle>Ahead — next {future.days.length} days</CardTitle>
+                <p className="mt-1 text-[0.8rem] text-muted">
+                  {money(future.totals.revenue)} on {future.totals.orders} orders, projected from
+                  {' '}{future.basis.trading_days_observed} trading days of your own history. A
+                  projection, not a target.
+                </p>
+              </div>
+              <Badge tone={CONFIDENCE[future.basis.confidence] ?? 'neutral'}>
+                {future.basis.confidence} confidence
+              </Badge>
+            </CardHeader>
+            <CardContent>
+              <Bars
+                rows={future.days.map((r) => ({
+                  label: `${r.weekday} ${day(r.day)}`,
+                  value: r.revenue,
+                  sub: `${r.orders} orders · this weekday usually does ${money(r.low)}–${money(r.high)}`,
+                }))}
+                format={money}
+                empty="Nothing has sold yet, so there is nothing to project from."
+              />
+              <div className="mt-4 border-t border-line pt-3">
+                <div className="text-[0.66rem] uppercase tracking-[0.11em] text-muted">
+                  Unusual days in the last {unusual.basis.window_days}
+                </div>
+                {unusual.basis.sufficient_history ? (
+                  unusual.days.length ? (
+                    <ul className="mt-2 flex flex-col gap-1.5">
+                      {unusual.days.map((a) => (
+                        <li key={a.day} className="text-[0.78rem] leading-snug text-muted">
+                          <span className="font-medium text-ink">{a.weekday} {day(a.day)}</span>{' '}
+                          {money(a.revenue)} against a usual {money(a.expected)} —{' '}
+                          {a.direction === 'high' ? 'unusually strong' : 'unusually quiet'}
+                          {a.deviation_pct === null
+                            ? ''
+                            : ` (${a.deviation_pct > 0 ? '+' : ''}${a.deviation_pct}%)`}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="mt-2 text-[0.78rem] text-muted">
+                      Nothing fell outside the ordinary spread for its weekday.
+                    </p>
+                  )
+                ) : (
+                  <p className="mt-2 text-[0.78rem] text-muted">
+                    Calling a day unusual takes {unusual.basis.min_trading_days} trading days; this
+                    window has {unusual.basis.trading_days}.
+                  </p>
+                )}
+              </div>
+            </CardContent>
+          </BentoCard>
+
+          <BentoCard span={5} className="p-0">
+            <CardHeader>
+              <div>
+                <CardTitle>Prep list</CardTitle>
+                <p className="mt-1 text-[0.8rem] text-muted">
+                  Units each line is expected to sell in the next {future.days.length} days, from
+                  how fast it moved in the last {ahead.data.recent_days} days.
+                </p>
+              </div>
+            </CardHeader>
+            <CardContent>
+              <Bars
+                rows={ahead.data.prep.map((r) => ({
+                  label: r.product,
+                  value: r.expected_units,
+                  sub: r.trend_pct === null
+                    ? `new in the last ${ahead.data.recent_days} days`
+                    : `${r.trend_pct > 0 ? '▲' : r.trend_pct < 0 ? '▼' : '■'} ${Math.abs(r.trend_pct)}% against the stretch before`,
+                }))}
+                format={(v) => `${v} units`}
+                empty="Nothing has sold yet, so there is nothing to prep for."
+              />
+            </CardContent>
+          </BentoCard>
+        </BentoGrid>
+      ) : (
+        <Card className="px-5 py-4 text-[0.8rem] text-muted">
+          {ahead.error ? 'Projection unavailable.' : 'Projecting the coming week…'}
+        </Card>
+      )}
     </Page>
   );
 }

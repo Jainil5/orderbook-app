@@ -4,6 +4,7 @@ import { AlertTriangle, RotateCcw, Send, Sparkles } from 'lucide-react';
 import { api } from '../api.js';
 import { PageHeader } from '../components/ui/page.jsx';
 import { Button } from '../components/ui/button.jsx';
+import { AiSummary } from '../components/ui/ai-summary.jsx';
 import { Meteors } from '../components/effects/meteors.jsx';
 import { cn } from '../lib/cn.js';
 
@@ -29,11 +30,14 @@ export default function Intelligence() {
   const [suggestions, setSuggestions] = useState([]);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
+  const [reading, setReading] = useState(false);
   const [error, setError] = useState(null);
+  // What to replay on Retry: the literal 'summary', or the question text.
+  const [failed, setFailed] = useState(null);
   const bottomRef = useRef(null);
 
   useEffect(() => {
-    api.get('/intelligence/suggestions')
+    api.get('/ai/suggestions')
       .then((d) => setSuggestions(d.suggestions))
       .catch(() => {});
   }, []);
@@ -42,20 +46,40 @@ export default function Intelligence() {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [messages, busy]);
 
+  const generate = async () => {
+    if (busy) return;
+    setBusy(true);
+    setReading(true);
+    setError(null);
+    setFailed(null);
+    try {
+      const res = await api.post('/intelligence/generate-insights');
+      setMessages((m) => [...m, { role: 'assistant', summary: res.summary, model: res.model, at: res.generated_at }]);
+    } catch (exc) {
+      setError(exc.message);
+      setFailed('summary');
+    } finally {
+      setBusy(false);
+      setReading(false);
+    }
+  };
+
   const send = async (text) => {
     const question = text.trim();
     if (!question || busy) return;
     setInput('');
     setError(null);
-    const history = messages.slice(-10).map((m) => ({ role: m.role, content: m.content }));
+    setFailed(null);
+    const history = messages.slice(-10).map((m) => ({ role: m.role, content: m.content ?? m.summary }));
     setMessages((m) => [...m, { role: 'user', content: question }]);
     setBusy(true);
     try {
-      const res = await api.post('/intelligence/chat', { message: question, history });
+      const res = await api.post('/ai/chat', { message: question, history });
       setMessages((m) => [...m, { role: 'assistant', content: res.answer }]);
     } catch (exc) {
       setMessages((m) => m.slice(0, -1));
       setError(exc.message);
+      setFailed(question);
     } finally {
       setBusy(false);
     }
@@ -70,8 +94,14 @@ export default function Intelligence() {
     <div className="flex h-[calc(100dvh-190px)] min-h-[440px] flex-col lg:h-[calc(100dvh-104px)]">
       <PageHeader
         title="Intelligence"
-        subtitle="Ask about your sales — answers come from your live order data."
+        subtitle="One tap for today's summary of orders, profit and the live queue — or ask a question about your sales."
         className="shrink-0"
+        actions={
+          <Button variant="secondary" size="sm" onClick={generate} disabled={busy}>
+            <Sparkles className="size-3.5" aria-hidden />
+            {reading ? 'Reading today…' : "Generate today's summary"}
+          </Button>
+        }
       />
 
       <div className="ob-scroll-x min-h-0 grow overflow-y-auto pr-1">
@@ -119,7 +149,16 @@ export default function Intelligence() {
                       : 'ob-card rounded-bl-sm',
                   )}
                 >
-                  {m.content}
+                  {m.summary ? (
+                    <>
+                      <AiSummary text={m.summary} />
+                      <p className="mt-3 border-t border-line pt-2 text-[0.7rem] text-muted">
+                        model {m.model} · {m.at.replace('T', ' ')}
+                      </p>
+                    </>
+                  ) : (
+                    m.content
+                  )}
                 </div>
               </motion.div>
             ))}
@@ -142,7 +181,9 @@ export default function Intelligence() {
               <Button
                 variant="secondary"
                 size="sm"
-                onClick={() => send(messages.at(-1)?.content ?? input)}
+                onClick={() => (failed === 'summary'
+                  ? generate()
+                  : send(failed ?? messages.at(-1)?.content ?? input))}
                 disabled={busy}
               >
                 <RotateCcw className="size-3.5" aria-hidden />

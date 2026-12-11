@@ -85,7 +85,7 @@ export default function Products() {
       <PageHeader
         title="Products"
         eyebrow={`${rows.length} in the catalog`}
-        subtitle="Selling price and cost price drive every margin number in Insights."
+        subtitle="Selling price and cost price drive every margin number in Analytics."
       />
 
       <Card as="form" onSubmit={save} className="p-0">

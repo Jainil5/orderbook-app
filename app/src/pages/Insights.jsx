@@ -13,34 +13,15 @@ import { SegmentedControl } from '../components/ui/segmented.jsx';
 import { Table, TBody, TD, TH, THead, TR, TableScroll } from '../components/ui/table.jsx';
 import { SkeletonStats } from '../components/ui/skeleton.jsx';
 import { Alert } from '../components/ui/alert.jsx';
+import { AiSummary } from '../components/ui/ai-summary.jsx';
 import { Bars } from '../components/charts/bars.jsx';
 import { Trend, TrendFooter } from '../components/charts/trend.jsx';
 
 const RANGES = [
-  { id: 7, label: '7 days' },
-  { id: 30, label: '30 days' },
-  { id: 90, label: '90 days' },
+  { id: 7, duration: 'week', label: '7 days' },
+  { id: 30, duration: 'month', label: '30 days' },
+  { id: 90, duration: 'quarter', label: '90 days' },
 ];
-
-/** The model writes "Heading:" lines; promote those to bold and keep bullets. */
-function SummaryText({ text }) {
-  return (
-    <div className="flex flex-col gap-3 text-[0.9rem] leading-[1.6]">
-      {text.split('\n').filter(Boolean).map((line, i) => {
-        const match = line.match(/^[\s-]*(Performance|Margins? and mix)\s*:\s*(.*)$/i);
-        if (match) {
-          return (
-            <p key={i}>
-              <strong className="font-display text-[0.98rem] text-leaf">{match[1]}:</strong>{' '}
-              {match[2]}
-            </p>
-          );
-        }
-        return <p key={i} className="text-[var(--ob-text-secondary)]">{line}</p>;
-      })}
-    </div>
-  );
-}
 
 export default function Insights() {
   const [days, setDays] = useState(30);
@@ -58,8 +39,9 @@ export default function Insights() {
   const generate = async () => {
     setThinking(true);
     setAiError(null);
+    const duration = RANGES.find((r) => r.id === days).duration;
     try {
-      setSummary(await api.post(`/insights/summary?days=${days}`));
+      setSummary(await api.post(`/ai/summary?duration=${duration}`));
     } catch (e) {
       setAiError(e.message);
       setSummary(null);
@@ -72,7 +54,7 @@ export default function Insights() {
 
   const header = (
     <PageHeader
-      title="Insights"
+      title="Analytics"
       eyebrow={data ? `${data.range.from} → ${data.range.to}` : 'Loading…'}
       subtitle={
         data
@@ -282,7 +264,9 @@ export default function Insights() {
               <CardTitle>AI summary</CardTitle>
             </div>
             <p className="mt-1.5 max-w-2xl text-[0.8rem] leading-snug text-muted">
-              Every figure above is computed in SQL. The model only reads those figures and writes the prose.
+              Every figure above is computed from your order history. The model only reads those
+              figures and writes the prose; its Now line restates the live queue and the projection,
+              never invents one.
             </p>
           </div>
           <Button onClick={generate} disabled={thinking}>
@@ -304,7 +288,7 @@ export default function Insights() {
 
           {aiError ? (
             <Alert tone="error" title="Summary failed">
-              {aiError} — the numbers above are unaffected. Retry when Ollama is reachable.
+              {aiError} — the numbers above are unaffected. Retry when the model is reachable.
             </Alert>
           ) : null}
 
@@ -314,7 +298,7 @@ export default function Insights() {
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
             >
-              <SummaryText text={summary.summary} />
+              <AiSummary text={summary.summary} />
               <p className="mt-4 border-t border-line pt-3 text-[0.72rem] text-muted">
                 model {summary.model} · generated {summary.generated_at.replace('T', ' ')}
               </p>
